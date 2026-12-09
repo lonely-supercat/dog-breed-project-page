@@ -1,0 +1,1134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A Dog Breed Recognition System</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header>
+<div class="wrap">
+<p class="kicker">Computer Vision Research Project</p>
+<h1>A Dog Breed Recognition System</h1>
+
+<p class="subtitle">
+Xuechun Jin &middot; Zhibin Shen &middot;
+Zhuoran Peng &middot; Xiangyi Peng
+</p>
+
+<p class="subtitle">
+From classical image descriptors to pretrained visual
+features and mixed-breed recognition.
+</p>
+
+<div class="metrics">
+    <div class="metric">
+        <div class="metric-value">92.64%</div>
+        <div class="metric-label">
+        Ten-breed test accuracy with EfficientNet-B0
+        </div>
+    </div>
+    <div class="metric">
+        <div class="metric-value">66.67%</div>
+        <div class="metric-label">
+        Mixed-breed category recovery, Both@3
+        </div>
+    </div>
+    <div class="metric">
+        <div class="metric-value">76.94%</div>
+        <div class="metric-label">
+        Functional group recovery, Both@3
+        </div>
+    </div>
+</div>
+
+<p class="subtitle">
+These findings concern distinct evaluation settings.
+Mixed-breed category labels are not verified ancestry labels.
+</p>
+
+</div>
+</header>
+
+<nav aria-label="Project navigation">
+<div class="wrap">
+<a href="#motivation">Motivation</a>
+<a href="#data">Datasets</a>
+<a href="#methods">Methods</a>
+<a href="#results">Results</a>
+<a href="#groups">Functional Groups</a>
+<a href="#discussion">Discussion</a>
+<a href="#resources">Project Resources</a>
+<a href="#references">References</a>
+</div>
+</nav>
+
+<main class="wrap">
+
+<section id="motivation">
+<h2>1. Background and Motivation</h2>
+
+<p>
+Dog breed recognition from photographs is a fine-grained
+computer vision problem. Distinct breeds may share similar
+coat patterns, body shapes, and facial characteristics.
+Variations in pose, lighting, and background further
+complicate classification.
+</p>
+
+<p>
+Breed information may influence expectations about a dog's
+size, activity level, grooming requirements, and daily care.
+For dogs entering animal shelters, this information may
+be incomplete or based primarily on visual appearance.
+Research by Gunter et al. and Powell et al. provides context
+for the challenges of visual breed identification and
+adopter expectations.
+</p>
+
+<p>
+This project compares classical image descriptors,
+pretrained visual features, and vision-language
+models. Rather than assigning one definitive breed label,
+the research investigates ranked lists of visually
+plausible breed candidates.
+</p>
+
+<div class="grid">
+<article class="panel">
+<h3>Visual Similarity</h3>
+<p>
+Distinguishing breeds with comparable visual features.
+</p>
+</article>
+
+<article class="panel">
+<h3>Image Variation</h3>
+<p>
+Accounting for differences in pose, lighting,
+and background.
+</p>
+</article>
+
+<article class="panel">
+<h3>Mixed Breeds</h3>
+<p>
+Recovering multiple category labels from one photograph.
+</p>
+</article>
+</div>
+</section>
+
+<section id="data">
+<h2>2. Datasets and Evaluation</h2>
+
+<h3>Stanford Dogs</h3>
+
+<p>
+Stanford Dogs contains 20,580 images across 120 breeds.
+Two single-breed experiments investigate four retriever
+breeds and a broader ten-breed subset.
+</p>
+
+<table>
+<caption>Single-breed data partitions</caption>
+<thead>
+<tr>
+<th scope="col">Experiment</th>
+<th scope="col">Training</th>
+<th scope="col">Validation</th>
+<th scope="col">Test</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Four retrievers</td>
+<td>256</td><td>64</td><td>80</td>
+</tr>
+<tr>
+<td>Ten breeds</td>
+<td>1206</td><td>259</td><td>258</td>
+</tr>
+</tbody>
+</table>
+
+<p>
+The ten-breed split initially contained 259 test entries.
+A SHA-256 file-hash comparison identified one test entry
+with the same hash as a validation entry. Reported test
+results exclude that entry without retraining the models.
+</p>
+
+<p>
+The four-retriever experiment has its own data partitions.
+The two single-breed experiments are therefore reported
+distinctly.
+</p>
+
+<h3>External Mixed-Breed Collection</h3>
+
+<p>
+The external collection from the
+<a href="https://github.com/luciaharley/pytorch-dog-classifier">
+pytorch-dog-classifier project</a>
+contains 400 entries across 20 two-breed categories.
+One missing photograph was excluded, leaving 399 valid
+images across 24 distinct breed labels.
+</p>
+
+<p>
+The initial pilot evaluates 60 photographs from three
+combinations: German Shepherd and Labrador Retriever,
+Golden Retriever and Labrador Retriever, and Malamute
+and Golden Retriever.
+</p>
+
+<div class="note">
+The two breed names associated with each external
+photograph are source category labels. The project
+materials do not provide independent DNA confirmation,
+pedigree documentation, or verified ancestry information.
+</div>
+
+<h3>Evaluation Measures</h3>
+
+<p>
+Single-breed classification is assessed with accuracy,
+macro-F1, and ranked prediction accuracy.
+</p>
+
+<table>
+<thead>
+<tr>
+<th scope="col">Measure</th>
+<th scope="col">Definition</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Both@2</td>
+<td>Both labels appear among the two highest-ranked predictions.</td>
+</tr>
+<tr>
+<td>One@2</td>
+<td>At least one label appears among the two highest-ranked predictions.</td>
+</tr>
+<tr>
+<td>Both@3</td>
+<td>Both labels appear among the three highest-ranked predictions.</td>
+</tr>
+<tr>
+<td>One@3</td>
+<td>At least one label appears among the three highest-ranked predictions.</td>
+</tr>
+</tbody>
+</table>
+
+</section>
+
+<section id="methods">
+<h2>3. Methods and Implementation</h2>
+
+<h3>Classical Image Descriptors</h3>
+
+<p>
+Histogram of Oriented Gradients (HOG) describes local
+gradient directions. A linear Support Vector Machine
+(SVM) classifies the resulting feature vectors.
+</p>
+
+<table>
+<thead>
+<tr>
+<th scope="col">Configuration</th>
+<th scope="col">Four retrievers</th>
+<th scope="col">Ten breeds</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Image dimensions</td>
+<td>96 &times; 96</td>
+<td>128 &times; 128</td>
+</tr>
+<tr>
+<td>Orientation bins</td>
+<td>9</td><td>9</td>
+</tr>
+<tr>
+<td>Cell dimensions</td>
+<td>8 &times; 8</td>
+<td>16 &times; 16</td>
+</tr>
+<tr>
+<td>Block dimensions</td>
+<td>2 &times; 2 cells</td>
+<td>2 &times; 2 cells</td>
+</tr>
+<tr>
+<td>Classifier</td>
+<td>Linear SVM</td>
+<td>Linear SVM</td>
+</tr>
+</tbody>
+</table>
+
+<p>
+The ten-breed HOG configuration produces a
+1,764-dimensional feature vector for each image.
+HSV color histograms provide an additional comparison
+in the four-retriever experiment.
+</p>
+
+<h3>Frozen Pretrained Visual features</h3>
+
+<p>
+MobileNetV2, ResNet18, and EfficientNet-B0 provide
+pretrained visual features for the ten-breed experiment.
+Model weights remain fixed. Extracted features are
+standardized before SVM fitting.
+</p>
+
+<p>
+The validation partition determines the SVM regularization
+parameter. The final ten-breed classifiers are fitted
+on the combined training and validation partitions.
+A randomly initialized frozen ResNet18 provides a control.
+</p>
+
+<div class="panel">
+<h4>Single-breed processing pipeline</h4>
+<p>
+Input photograph &rarr; Image preprocessing &rarr;
+Feature extraction &rarr; Linear SVM &rarr;
+Ranked breed predictions
+</p>
+</div>
+
+<h3>Vision-Language Recognition</h3>
+
+<p>
+The expanded mixed-breed evaluation compares six
+supervised visual backbones and vision-language models
+including CLIP and SigLIP.
+</p>
+
+<p>
+The SigLIP matching objective supports independent
+image-text scores. This permits multiple breed descriptions
+to receive high scores for one photograph.
+Five descriptive text templates provide an additional
+comparison with individual breed prompts.
+</p>
+
+<h3>Feature Residual Subtraction</h3>
+
+<p>
+Dominant visual characteristics may obscure secondary
+breed characteristics. The residual method partially
+removes the highest-ranked breed direction from the
+normalized image embedding.
+</p>
+
+<div class="panel">
+<code>
+r = normalize(v &minus; &lambda;(v &middot; t1)t1)
+</code>
+<p class="small">
+v denotes the normalized image embedding, t1 the
+highest-ranked breed text direction, and lambda the
+subtraction coefficient.
+</p>
+</div>
+
+<p>
+The remaining breed descriptions are ranked according
+to their similarity to the residual embedding.
+Additional experiments investigate horizontal image
+flipping and fusion of standardized residual scores
+from SigLIP and CLIP.
+The principal residual fusion configurations employ
+a subtraction coefficient of 0.5 and equal model weights.
+</p>
+
+<h3>SigLIP2 and Qwen3-VL</h3>
+
+<p>
+The final method integrates breed-pair matching with
+vision-language review. A SigLIP2 adapter contains
+43,648 trainable parameters and is trained with
+1,919 single-breed Stanford Dogs photographs across
+24 breeds.
+</p>
+
+<ol>
+<li>
+Compare the photograph and dog crop with captions
+for 276 possible breed pairs.
+</li>
+<li>Shortlist six candidate pairs with SigLIP2.</li>
+<li>
+Review the candidates with frozen Qwen3-VL in
+forward and reverse order.
+</li>
+<li>Integrate both models' scores for ranked predictions.</li>
+</ol>
+
+<div class="note">
+Example from the final project materials: the first
+candidate was Boxer and Saint Bernard. After refinement,
+the final prediction was Beagle and Boxer, matching
+the two source category labels in this example.
+</div>
+
+</section>
+
+<section id="results">
+<h2>4. Experimental Results</h2>
+
+<h3>4.1 Four-Retriever Classification</h3>
+
+<p>
+This experiment investigates Flat-Coated Retriever,
+Curly-Coated Retriever, Golden Retriever, and
+Labrador Retriever.
+</p>
+
+<table>
+<caption>Exploratory comparison on 64 validation images</caption>
+<thead>
+<tr>
+<th scope="col">Method</th>
+<th scope="col">Correct</th>
+<th scope="col">Accuracy</th>
+</tr>
+</thead>
+<tbody>
+<tr><td>HOG</td><td>21/64</td><td>32.81%</td></tr>
+<tr><td>HSV</td><td>27/64</td><td>42.19%</td></tr>
+<tr><td>HOG + HSV</td><td>26/64</td><td>40.63%</td></tr>
+<tr><td>MobileNetV2 + SVM</td><td>61/64</td><td>95.31%</td></tr>
+<tr class="best">
+<td>ImageNet-1K classifier restricted to four categories</td>
+<td>62/64</td><td>96.88%</td>
+</tr>
+</tbody>
+</table>
+
+<figure>
+<h4>Validation accuracy comparison</h4>
+
+<div class="bar-row">
+<div class="bar-label"><span>HOG</span><span>32.81%</span></div>
+<meter min="0" max="100" value="32.81">32.81%</meter>
+</div>
+
+<div class="bar-row">
+<div class="bar-label"><span>HSV</span><span>42.19%</span></div>
+<meter min="0" max="100" value="42.19">42.19%</meter>
+</div>
+
+<div class="bar-row">
+<div class="bar-label"><span>HOG + HSV</span><span>40.63%</span></div>
+<meter min="0" max="100" value="40.63">40.63%</meter>
+</div>
+
+<div class="bar-row">
+<div class="bar-label"><span>MobileNetV2 + SVM</span><span>95.31%</span></div>
+<meter min="0" max="100" value="95.31">95.31%</meter>
+</div>
+
+<div class="bar-row">
+<div class="bar-label"><span>ImageNet-1K classifier</span><span>96.88%</span></div>
+<meter min="0" max="100" value="96.88">96.88%</meter>
+</div>
+
+<figcaption>
+Figure 1. Comparison on the same 64 validation images.
+All four breeds are supervised ImageNet-1K categories.
+</figcaption>
+</figure>
+
+<p>
+HSV improved the Golden Retriever result from 4/16
+to 14/16. However, the paired comparison between HOG
+and HSV was not statistically significant
+(unadjusted McNemar p = 0.345).
+Because model configurations were assessed on this same
+validation partition, the statistical comparisons remain
+exploratory. Image independence and potential pretraining
+data duplication also require further assessment.
+</p>
+
+<p>
+In a distinct held-out test, HOG correctly classified
+23 of 80 images, achieving 28.75% accuracy and
+0.2868 macro-F1.
+</p>
+
+<figure>
+<h4>HOG test confusion matrix</h4>
+
+<table class="matrix">
+<caption>Rows: source labels. Columns: predicted labels.</caption>
+<thead>
+<tr>
+<th scope="col">Breed</th>
+<th scope="col">FC</th>
+<th scope="col">CC</th>
+<th scope="col">GR</th>
+<th scope="col">LR</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th scope="row">FC</th>
+<td data-level="3">6</td>
+<td data-level="1">3</td>
+<td data-level="4">8</td>
+<td data-level="1">3</td>
+</tr>
+<tr>
+<th scope="row">CC</th>
+<td data-level="4">7</td>
+<td data-level="3">5</td>
+<td data-level="3">6</td>
+<td data-level="1">2</td>
+</tr>
+<tr>
+<th scope="row">GR</th>
+<td data-level="3">5</td>
+<td data-level="2">4</td>
+<td data-level="4">7</td>
+<td data-level="2">4</td>
+</tr>
+<tr>
+<th scope="row">LR</th>
+<td data-level="2">4</td>
+<td data-level="4">7</td>
+<td data-level="2">4</td>
+<td data-level="3">5</td>
+</tr>
+</tbody>
+</table>
+
+<figcaption>
+Figure 2. FC: Flat-Coated Retriever;
+CC: Curly-Coated Retriever;
+GR: Golden Retriever;
+LR: Labrador Retriever.
+The matrix describes 80 test images, not the
+64-image validation comparison.
+</figcaption>
+</figure>
+
+<h3>4.2 Ten-Breed Classification</h3>
+
+<p>
+The ten-breed experiment includes Siberian Husky,
+Malamute, Labrador Retriever, Golden Retriever,
+Pembroke, Cardigan, Pug, Beagle, Chihuahua,
+and German Shepherd.
+</p>
+
+<table>
+<caption>Common duplicate-filtered test set of 258 images</caption>
+<thead>
+<tr>
+<th scope="col">Method</th>
+<th scope="col">Accuracy</th>
+<th scope="col">Macro-F1</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>HOG + SVM</td>
+<td>20.54%</td><td>0.2047</td>
+</tr>
+<tr>
+<td>Random frozen ResNet18 + SVM</td>
+<td>21.83%</td><td>0.2076</td>
+</tr>
+<tr>
+<td>MobileNetV2 + SVM</td>
+<td>88.37%</td><td>0.8803</td>
+</tr>
+<tr>
+<td>ResNet18 + SVM</td>
+<td>88.37%</td><td>0.8788</td>
+</tr>
+<tr class="best">
+<td>EfficientNet-B0 + SVM</td>
+<td>92.64%</td><td>0.9255</td>
+</tr>
+</tbody>
+</table>
+
+<figure>
+<h4>Ten-breed test accuracy</h4>
+
+<div class="bar-row">
+<div class="bar-label"><span>HOG</span><span>20.54%</span></div>
+<meter min="0" max="100" value="20.54">20.54%</meter>
+</div>
+
+<div class="bar-row">
+<div class="bar-label"><span>Random frozen ResNet18</span><span>21.83%</span></div>
+<meter min="0" max="100" value="21.83">21.83%</meter>
+</div>
+
+<div class="bar-row">
+<div class="bar-label"><span>MobileNetV2</span><span>88.37%</span></div>
+<meter min="0" max="100" value="88.37">88.37%</meter>
+</div>
+
+<div class="bar-row">
+<div class="bar-label"><span>ResNet18</span><span>88.37%</span></div>
+<meter min="0" max="100" value="88.37">88.37%</meter>
+</div>
+
+<div class="bar-row">
+<div class="bar-label"><span>EfficientNet-B0</span><span>92.64%</span></div>
+<meter min="0" max="100" value="92.64">92.64%</meter>
+</div>
+
+<figcaption>
+Figure 3. Accuracy on 258 test images.
+The random ResNet18 result is the mean across
+three initialization seeds.
+</figcaption>
+</figure>
+
+<p>
+MobileNetV2 achieved 98.45% top-3 accuracy,
+compared with 45.74% for HOG. EfficientNet-B0
+achieved the highest classification accuracy.
+Confusion remained between Cardigan and Pembroke,
+and between Malamute and Siberian Husky.
+</p>
+
+<h3>4.3 Mixed-Breed Pilot</h3>
+
+<p>
+The pilot evaluates 60 external photographs while
+retaining the ten-breed prediction vocabulary and
+existing fitted classifiers.
+</p>
+
+<table>
+<thead>
+<tr>
+<th scope="col">Model</th>
+<th scope="col">Both@2</th>
+<th scope="col">One@2</th>
+<th scope="col">Both@3</th>
+<th scope="col">One@3</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>MobileNetV2</td>
+<td>45.0%</td><td>86.7%</td><td>56.7%</td><td>95.0%</td>
+</tr>
+<tr class="best">
+<td>ResNet18</td>
+<td>56.7%</td><td>95.0%</td><td>73.3%</td><td>100.0%</td>
+</tr>
+<tr>
+<td>EfficientNet-B0</td>
+<td>41.7%</td><td>96.7%</td><td>65.0%</td><td>98.3%</td>
+</tr>
+</tbody>
+</table>
+
+<p>
+ResNet18 recovered both category labels most frequently.
+EfficientNet-B0 achieved the highest One@2 result.
+The model with the highest single-breed accuracy
+did not necessarily provide the best two-label ranking.
+</p>
+
+<h3>4.4 Expanded Mixed-Breed Evaluation</h3>
+
+<p>
+The expanded evaluation contains 399 valid photographs.
+The experiments compare vocabulary size, image-text
+matching, residual subtraction, prompt ensembles,
+and horizontal flip augmentation.
+</p>
+
+<table>
+<thead>
+<tr>
+<th scope="col">Configuration</th>
+<th scope="col">Both@2</th>
+<th scope="col">One@2</th>
+<th scope="col">Both@3</th>
+<th scope="col">One@3</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>EfficientNet-B0, 120 breeds</td>
+<td>4.51%</td><td>57.64%</td><td>10.53%</td><td>65.66%</td>
+</tr>
+<tr>
+<td>EfficientNet-B0, 24 breeds</td>
+<td>26.07%</td><td>83.21%</td><td>38.10%</td><td>88.97%</td>
+</tr>
+<tr>
+<td>SigLIP-Base</td>
+<td>27.57%</td><td>90.23%</td><td>49.37%</td><td>94.74%</td>
+</tr>
+<tr>
+<td>Residual subtraction + model fusion</td>
+<td>31.08%</td><td>89.97%</td><td>52.38%</td><td>95.24%</td>
+</tr>
+<tr>
+<td>SigLIP-SO400M + prompt ensemble</td>
+<td>38.10%</td><td>91.48%</td><td>55.39%</td><td>96.74%</td>
+</tr>
+<tr class="best">
+<td>Horizontal flip + residual fusion</td>
+<td>37.59%</td><td>90.73%</td><td>57.39%</td><td>95.74%</td>
+</tr>
+</tbody>
+</table>
+
+<p>
+Restricting the vocabulary from 120 to 24 breeds
+substantially improved category recovery.
+Within the training-free comparisons, the SigLIP-SO400M
+prompt ensemble achieved the highest Both@2 result,
+while horizontal flip augmentation and residual fusion
+achieved the highest Both@3 result.
+</p>
+
+<h3>4.5 Breed-Pair Refinement</h3>
+
+<table>
+<caption>399 external photographs excluded from adapter training</caption>
+<thead>
+<tr>
+<th scope="col">Configuration</th>
+<th scope="col">Both@2</th>
+<th scope="col">One@2</th>
+<th scope="col">Both@3</th>
+<th scope="col">One@3</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Frozen SigLIP2 + Qwen3-VL</td>
+<td>46.87%</td><td>90.98%</td><td>63.41%</td><td>96.74%</td>
+</tr>
+<tr class="best">
+<td>Fine-tuned SigLIP2 + Qwen3-VL</td>
+<td>50.38%</td><td>91.23%</td><td>66.67%</td><td>96.24%</td>
+</tr>
+</tbody>
+</table>
+
+<figure>
+<h4>Mixed-breed Both@3 comparison</h4>
+
+<div class="bar-row">
+<div class="bar-label"><span>EfficientNet-B0, 120 breeds</span><span>10.53%</span></div>
+<meter min="0" max="100" value="10.53">10.53%</meter>
+</div>
+
+<div class="bar-row">
+<div class="bar-label"><span>EfficientNet-B0, 24 breeds</span><span>38.10%</span></div>
+<meter min="0" max="100" value="38.10">38.10%</meter>
+</div>
+
+<div class="bar-row">
+<div class="bar-label"><span>SigLIP-Base</span><span>49.37%</span></div>
+<meter min="0" max="100" value="49.37">49.37%</meter>
+</div>
+
+<div class="bar-row">
+<div class="bar-label"><span>Horizontal flip + residual fusion</span><span>57.39%</span></div>
+<meter min="0" max="100" value="57.39">57.39%</meter>
+</div>
+
+<div class="bar-row">
+<div class="bar-label"><span>Frozen SigLIP2 + Qwen3-VL</span><span>63.41%</span></div>
+<meter min="0" max="100" value="63.41">63.41%</meter>
+</div>
+
+<div class="bar-row">
+<div class="bar-label"><span>Fine-tuned SigLIP2 + Qwen3-VL</span><span>66.67%</span></div>
+<meter min="0" max="100" value="66.67">66.67%</meter>
+</div>
+
+<figcaption>
+Figure 4. Both@3 across the reported 399-image experiments,
+with differences in candidate vocabulary and model configuration.
+</figcaption>
+</figure>
+
+<p>
+Fine-tuning improved Both@2 by 3.51 percentage points
+and Both@3 by 3.26 percentage points.
+One@3 decreased by 0.50 percentage points.
+</p>
+
+</section>
+
+<section id="groups">
+<h2>5. Functional Groups and Practical Implications</h2>
+
+<p>
+A distinct experiment maps breed predictions to six
+functional groups and broader care categories.
+These results concern category granularity rather
+than additional training of the final breed-pair model.
+</p>
+
+<table>
+<thead>
+<tr>
+<th scope="col">Category mapping</th>
+<th scope="col">Both@2</th>
+<th scope="col">One@2</th>
+<th scope="col">Both@3</th>
+<th scope="col">One@3</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>24 breed labels</td>
+<td>31.08%</td><td>89.97%</td><td>52.38%</td><td>95.24%</td>
+</tr>
+<tr class="best">
+<td>Six functional groups</td>
+<td>57.39%</td><td>98.25%</td><td>76.94%</td><td>99.75%</td>
+</tr>
+<tr>
+<td>Strict same-group criteria</td>
+<td>54.89%</td><td>98.25%</td><td>75.69%</td><td>99.75%</td>
+</tr>
+<tr>
+<td>Size categories</td>
+<td>74.69%</td><td>97.74%</td><td>87.97%</td><td>99.50%</td>
+</tr>
+<tr>
+<td>Coat categories</td>
+<td>90.48%</td><td>100.00%</td><td>96.99%</td><td>100.00%</td>
+</tr>
+</tbody>
+</table>
+
+<p>
+The six-group mapping improved Both@3 by
+24.56 percentage points relative to its corresponding
+fine-grained reference.
+The strict group criterion requires stronger evidence
+before assigning both labels to the same functional group.
+</p>
+
+<h3>Ranked Predictions and Human Review</h3>
+
+<p>
+For the Pomeranian and Siberian Husky combination,
+Malamute frequently appeared among the highest-ranked
+predictions. Expanding the candidate list from two
+to three increased recovery of both source labels
+from 15% to 75%.
+</p>
+
+<p>
+A further experiment retained 70% of photographs
+according to prediction uncertainty. Within that subset,
+Both@3 increased from 52.38% to 57.35%, while
+One@2 increased from 89.97% to 96.06%.
+</p>
+
+<p>
+These findings suggest a possible approach in which
+uncertain photographs receive additional human assessment.
+</p>
+
+<div class="note">
+Group, size, and coat results concern category mappings
+derived from breed labels. They do not independently
+establish the actual size, coat characteristics,
+temperament, ancestry, or care requirements of each dog.
+</div>
+
+</section>
+
+<section id="discussion">
+<h2>6. Discussion and Limitations</h2>
+
+<h3>Approaches with Limited Improvement</h3>
+
+<p>
+Not every modification improved mixed-breed recognition.
+Direct vision-language prompting and pixel-level Mixup
+produced lower Both@2 results than the corresponding
+24-breed pretrained classifier.
+</p>
+
+<table>
+<thead>
+<tr>
+<th scope="col">Method</th>
+<th scope="col">Both@2</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>EfficientNet-B0 reference</td><td>26.07%</td>
+</tr>
+<tr>
+<td>Direct Qwen2.5-VL prompting</td><td>14.79%</td>
+</tr>
+<tr>
+<td>EfficientNet-B0 fine-tuning, standard cross-entropy</td><td>23.81%</td>
+</tr>
+<tr>
+<td>Mixup + binary cross-entropy</td><td>23.31%</td>
+</tr>
+</tbody>
+</table>
+
+<p>
+Residual subtraction also showed sensitivity to vocabulary
+size. Under the 120-breed setting, SigLIP-SO400M
+achieved 17.04% Both@3 without residual subtraction
+and 12.03% with residual subtraction.
+</p>
+
+<p>
+Secondary-feature refinement depends in part on the
+accuracy of the highest-ranked breed direction.
+</p>
+
+<h3>Dataset Independence</h3>
+
+<p>
+Stanford Dogs was assembled from ImageNet photographs.
+Possible duplication between evaluation photographs and
+ImageNet pretraining data has not been ruled out.
+</p>
+
+<p>
+The four-retriever dataset came from a third-party
+Stanford Dogs mirror. Agreement with the official
+dataset split files has not been independently confirmed.
+</p>
+
+<p>
+The high pretrained classification scores therefore
+do not establish performance on fully independent
+photographs or previously unseen breeds.
+</p>
+
+<h3>Mixed-Breed Category Labels</h3>
+
+<p>
+The external collection provides two source category
+labels for each photograph but lacks independently
+verified genetic ancestry information.
+</p>
+
+<p>
+The reported results measure category recovery rather
+than biological ancestry identification. The 24-breed
+candidate vocabulary also provides a narrower setting
+than unrestricted breed recognition.
+</p>
+
+<p>
+The same external collection informed comparisons among
+several model configurations. These results therefore
+do not constitute an independent assessment on a new
+dataset after model development.
+</p>
+
+<h3>Future Directions</h3>
+
+<ul>
+<li>Evaluation on independently verified photographs.</li>
+<li>Mixed-breed datasets with confirmed ancestry information.</li>
+<li>Broader breed vocabularies and additional data partitions.</li>
+<li>Further assessment of prediction uncertainty.</li>
+<li>Human evaluation of information intended for shelter care.</li>
+</ul>
+
+<h3>Conclusion</h3>
+
+<p>
+Pretrained visual features substantially improved
+single-breed classification compared with classical image
+descriptors on the evaluated datasets.
+</p>
+
+<p>
+Mixed-breed category recovery remained more challenging.
+Independent image-text scoring, residual embeddings,
+and breed-pair refinement improved several ranked
+prediction measures.
+</p>
+
+<p>
+The results support further investigation of ranked
+breed recognition as supplementary information for
+animal shelters, with attention to dataset limitations
+and individual assessment.
+</p>
+
+</section>
+
+<section id="resources">
+<h2>7. Project Resources</h2>
+
+<h3>Implementation Repository</h3>
+
+<p>
+The team repository contains project implementation
+materials and experimental documentation.
+</p>
+
+<p>
+<a href="https://github.com/BobbyPeng123/cv-dog-breed-classification">
+Dog Breed Recognition Repository
+</a>
+</p>
+
+<p class="small">
+Access may depend on repository permissions.
+</p>
+
+<h3>Project Video</h3>
+
+<p>
+A project video was prepared for the course.
+The video is not included on this public page.
+</p>
+
+</section>
+
+<section id="references">
+<h2>8. References and Resources</h2>
+
+<ol>
+<li>
+Dalal, N., and Triggs, B. (2005).
+Histograms of Oriented Gradients for Human Detection.
+IEEE CVPR.
+</li>
+
+<li>
+Khosla, A., Jayadevaprakash, N., Yao, B.,
+and Fei-Fei, L. (2011).
+<a href="https://people.csail.mit.edu/khosla/papers/fgvc2011.pdf">
+Novel Dataset for Fine-Grained Image Categorization: Stanford Dogs.
+</a>
+</li>
+
+<li>
+Gunter, L. M., Barber, R. T., and Wynne, C. D. L. (2018).
+<a href="https://doi.org/10.1371/journal.pone.0202633">
+A canine identity crisis: Genetic breed heritage testing
+of shelter dogs.
+</a>
+PLOS ONE, 13(8), e0202633.
+</li>
+
+<li>
+Powell, L., et al. (2022).
+<a href="https://doi.org/10.3390/ani12091053">
+Returning a shelter dog: The role of owner expectations
+and dog behavior.
+</a>
+Animals, 12(9), 1053.
+</li>
+
+<li>
+Borwarnginn, P., et al. (2019).
+<a href="https://doi.org/10.1109/ICITEED.2019.8929955">
+Breakthrough Conventional Based Approach for Dog Breed
+Classification Using CNN with Transfer Learning.
+</a>
+ICITEE, 2019.
+</li>
+
+<li>
+Sandler, M., et al. (2018).
+<a href="https://arxiv.org/abs/1801.04381">
+MobileNetV2: Inverted Residuals and Linear Bottlenecks.
+</a>
+IEEE CVPR.
+</li>
+
+<li>
+He, K., Zhang, X., Ren, S., and Sun, J. (2016).
+<a href="https://arxiv.org/abs/1512.03385">
+Deep Residual Learning for Image Recognition.
+</a>
+IEEE CVPR.
+</li>
+
+<li>
+Tan, M., and Le, Q. V. (2019).
+<a href="https://arxiv.org/abs/1905.11946">
+EfficientNet: Rethinking Model Scaling for Convolutional Neural Networks.
+</a>
+ICML.
+</li>
+<li>
+Radford, A., et al. (2021).
+<a href="https://arxiv.org/abs/2103.00020">
+CLIP: Image-text contrastive learning paper (2021).
+</a>
+</li>
+
+<li>
+Zhai, X., et al. (2023).
+<a href="https://arxiv.org/abs/2303.15343">
+Sigmoid Loss for Language Image Pre-Training.
+</a>
+</li>
+
+<li>
+<a href="https://arxiv.org/abs/2502.14786">
+SigLIP 2 model paper (2025).
+</a>
+</li>
+
+<li>
+<a href="https://arxiv.org/abs/2511.21631">
+Qwen3-VL Technical Report (2025).
+</a>
+</li>
+
+<li>
+<a href="https://github.com/luciaharley/pytorch-dog-classifier">
+luciaharley/pytorch-dog-classifier.
+</a>
+External mixed-breed evaluation collection.
+</li>
+</ol>
+
+<p class="small">
+Project-specific results are documented in the team
+midterm report, experiment summaries, implementation
+materials, and final project slides.
+</p>
+
+</section>
+</main>
+
+<footer>
+<div class="wrap">
+A Dog Breed Recognition System | 2026
+</div>
+</footer>
+
+</body>
+</html>
